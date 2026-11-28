@@ -1,0 +1,6 @@
+version: "2"
+
+# Lint the library code with golangci-lint's default linters; test files are
+# left out, as in the ai-runtime module that vendors this fork.
+run:
+  tests: false
