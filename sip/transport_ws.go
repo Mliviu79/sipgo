@@ -362,7 +362,10 @@ type WSConnection struct {
 
 	mu       sync.RWMutex
 	refcount int
-	writeMu  sync.Mutex
+	// closed is whether Close closed the connection whatever its references:
+	// their holders release them later, and there is nothing left to count.
+	closed  bool
+	writeMu sync.Mutex
 
 	// closeCh is closed once the connection is hard closed, so that the
 	// keepalive goroutine stops.
@@ -427,6 +430,7 @@ func (c *WSConnection) Ref(i int) int {
 func (c *WSConnection) Close() error {
 	c.mu.Lock()
 	c.refcount = 0
+	c.closed = true
 	c.mu.Unlock()
 	DefaultLogger().Debug("WS doing hard close", "ip", c.RemoteAddr().String())
 	c.signalClose()
@@ -435,6 +439,10 @@ func (c *WSConnection) Close() error {
 
 func (c *WSConnection) TryClose() (int, error) {
 	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return 0, nil
+	}
 	c.refcount--
 	ref := c.refcount
 	c.mu.Unlock()

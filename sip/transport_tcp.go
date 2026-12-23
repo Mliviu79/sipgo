@@ -305,6 +305,9 @@ type TCPConnection struct {
 
 	mu       sync.RWMutex
 	refcount int
+	// closed is whether Close closed the connection whatever its references:
+	// their holders release them later, and there is nothing left to count.
+	closed bool
 }
 
 func (c *TCPConnection) Ref(i int) int {
@@ -319,6 +322,7 @@ func (c *TCPConnection) Ref(i int) int {
 func (c *TCPConnection) Close() error {
 	c.mu.Lock()
 	c.refcount = 0
+	c.closed = true
 	c.mu.Unlock()
 	DefaultLogger().Debug("TCP doing hard close", "ip", c.LocalAddr().String(), "dst", c.RemoteAddr().String(), "ref", 0)
 	return c.Conn.Close()
@@ -326,6 +330,10 @@ func (c *TCPConnection) Close() error {
 
 func (c *TCPConnection) TryClose() (int, error) {
 	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return 0, nil
+	}
 	c.refcount--
 	ref := c.refcount
 	c.mu.Unlock()

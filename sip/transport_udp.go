@@ -250,11 +250,15 @@ type UDPConnection struct {
 
 	mu       sync.RWMutex
 	refcount int
+	// closed is whether Close closed the connection whatever its references:
+	// their holders release them later, and there is nothing left to count.
+	closed bool
 }
 
 func (c *UDPConnection) close() error {
 	c.mu.Lock()
 	c.refcount = 0
+	c.closed = true
 	c.mu.Unlock()
 
 	if c.Listener {
@@ -284,6 +288,10 @@ func (c *UDPConnection) Close() error {
 
 func (c *UDPConnection) TryClose() (int, error) {
 	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return 0, nil
+	}
 	c.refcount--
 	ref := c.refcount
 	c.mu.Unlock()
